@@ -1,0 +1,6 @@
+{
+  "name": "SurSplit",
+  "description": "Single-page stem studio to separate Nepali, Hindi, and English songs into vocals, chords, drums, and bass with synced lyrics, chord charts, and separate WAV exports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
