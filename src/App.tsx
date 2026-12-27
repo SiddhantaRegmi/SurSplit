@@ -358,11 +358,12 @@ export default function App() {
         let uploadBlob: Blob;
         let filename = `${sanitizeFilename(title)}.wav`;
 
-        if (originalFile && originalFile.size <= 11 * 1024 * 1024) {
+        // Keep payload safely under Vercel's 4.5 MB serverless request body limit
+        if (originalFile && originalFile.size <= 3.5 * 1024 * 1024) {
           uploadBlob = originalFile;
           filename = originalFile.name;
         } else {
-          uploadBlob = await createCompactAnalysisWav(audioBuffer);
+          uploadBlob = await createCompactAnalysisWav(audioBuffer, 3.8 * 1024 * 1024);
         }
 
         const form = new FormData();
@@ -376,12 +377,36 @@ export default function App() {
           body: form,
         });
 
-        const payload = await res.json().catch(() => ({ error: 'Invalid response from server.' }));
-        if (!res.ok) {
-          throw new Error(payload?.error || 'Could not analyze audio.');
+        const rawText = await res.text();
+        let payload: Record<string, unknown> | null = null;
+        try {
+          payload = JSON.parse(rawText) as Record<string, unknown>;
+        } catch {
+          payload = null;
         }
 
-        const result = payload as SongAnalysis;
+        if (!res.ok) {
+          const serverMsg = typeof payload?.error === 'string' ? payload.error : '';
+          if (serverMsg) {
+            throw new Error(serverMsg);
+          }
+          if (res.status === 413) {
+            throw new Error('Audio clip exceeded the server upload size limit (4.5 MB).');
+          }
+          if (res.status === 404 || res.status === 405) {
+            throw new Error('Analysis API endpoint (/api/analyze) is unavailable on this host.');
+          }
+          if (res.status === 504) {
+            throw new Error('Analysis timed out on the server. Please retry with a shorter clip.');
+          }
+          throw new Error(`Analysis request failed (HTTP ${res.status}).`);
+        }
+
+        if (!payload) {
+          throw new Error('Invalid JSON response from /api/analyze.');
+        }
+
+        const result = payload as unknown as SongAnalysis;
         setAnalysis(result);
         setScriptMode(result.lyrics.some((l) => Boolean(l.romanized)) ? 'both' : 'native');
 
